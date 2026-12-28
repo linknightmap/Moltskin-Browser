@@ -317,6 +317,10 @@ def test_all_five_builtin_plugins_mount_toggle_mcp_scheduler_and_media_boundary(
         assert calls[-1] == ("GET", "/ai-web")
         fake_mcp.tools["scraper_site_cli_directory"]()
         assert calls[-1] == ("GET", "/scraper-ops/site-cli/directory")
+        before = len(calls)
+        check = fake_mcp.tools["social_preflight_text"]("小红书", "文" * 21)
+        assert check["fields"]["title"] == {"length": 21, "limit": 20, "over_by": 1}
+        assert len(calls) == before
         fake_mcp.tools["social_analytics_summary"]("x")
         assert calls[-1] == ("GET", "/social-ops/analytics")
 

@@ -411,6 +411,48 @@ def _compose_caption(title: str, body: str, *, separate_title: bool) -> tuple[st
     return "", (b or t)
 
 
+@dataclass(frozen=True)
+class _TextLimits:
+    body: int
+    title: int = 0  # Zero means the adapter uses a single combined caption.
+
+
+# Local editor limits, in Python characters. Platform/account policies can differ.
+_TEXT_LIMITS = {
+    "X": _TextLimits(4000),
+    "TikTok": _TextLimits(2200),
+    "YouTube": _TextLimits(5000, title=100),
+    "Instagram": _TextLimits(2200),
+    "Xiaohongshu": _TextLimits(1000, title=20),
+    "Douyin": _TextLimits(1000, title=30),
+    "Bilibili": _TextLimits(2000, title=80),
+    "Threads": _TextLimits(500),
+    "Reddit": _TextLimits(4000, title=300),
+    "LinkedIn": _TextLimits(3000),
+    "Facebook": _TextLimits(4000),
+    "Pinterest": _TextLimits(500, title=100),
+}
+_GENERIC_CAPTION_LIMIT = 4000
+
+
+def preflight_social_text(platform: str, title: str = "", content_body: str = "") -> dict[str, Any]:
+    """Measure exactly the fields that the publisher would fill, without returning the text."""
+    name = normalize_platform(platform) if platform.strip() else ""
+    limits = _TEXT_LIMITS.get(name)
+    if not limits:
+        return {"platform": name, "dedicated_adapter": False, "fields": {}}
+
+    def measure(text: str, limit: int) -> dict[str, int]:
+        return {"length": len(text), "limit": limit, "over_by": max(0, len(text) - limit)}
+
+    heading, body = _compose_caption(title, content_body, separate_title=bool(limits.title))
+    if limits.title:
+        fields = {"title": measure(heading, limits.title), "body": measure(body, limits.body)}
+    else:
+        fields = {"caption": measure(body, limits.body)}
+    return {"platform": name, "dedicated_adapter": True, "fields": fields}
+
+
 def publish_to_platform(
     profile_dir: str | Path,
     *,
@@ -499,7 +541,7 @@ def _publish_x(pdir: Path, res: PublishResult, *, title: str, body: str, files: 
             pdir,
             ("[data-testid='tweetTextarea_0']", "div[role='textbox'][contenteditable='true']", "[contenteditable='true']"),
             caption,
-            max_len=4000,
+            max_len=_TEXT_LIMITS["X"].body,
         )
     if auto and (res.body_filled or res.uploaded_count):
         time.sleep(0.8)
@@ -522,7 +564,7 @@ def _publish_tiktok(pdir: Path, res: PublishResult, *, title: str, body: str, fi
             pdir,
             (".public-DraftEditor-content", "[contenteditable='true'][role='combobox']", "[contenteditable='true']"),
             caption,
-            max_len=2200,
+            max_len=_TEXT_LIMITS["TikTok"].body,
             timeout=8.0,
         )
     if auto and (res.uploaded_count or res.body_filled):
@@ -548,7 +590,7 @@ def _publish_youtube(pdir: Path, res: PublishResult, *, title: str, body: str, f
             pdir,
             ("ytcp-social-suggestions-textbox#title-textarea #textbox", "#textbox[aria-label*='title' i]", "#textbox"),
             t,
-            max_len=100,
+            max_len=_TEXT_LIMITS["YouTube"].title,
             timeout=8.0,
         )
     if b:
@@ -556,7 +598,7 @@ def _publish_youtube(pdir: Path, res: PublishResult, *, title: str, body: str, f
             pdir,
             ("ytcp-social-suggestions-textbox#description-textarea #textbox", "#textbox[aria-label*='viewer' i]"),
             b,
-            max_len=5000,
+            max_len=_TEXT_LIMITS["YouTube"].body,
             timeout=4.0,
         )
     if auto and res.uploaded_count:
@@ -584,7 +626,7 @@ def _publish_instagram(pdir: Path, res: PublishResult, *, title: str, body: str,
             pdir,
             ("div[aria-label*='caption' i][role='textbox']", "div[aria-label*='说明'][role='textbox']", "div[role='textbox'][contenteditable='true']"),
             caption,
-            max_len=2200,
+            max_len=_TEXT_LIMITS["Instagram"].body,
             timeout=6.0,
         )
     if auto and (res.uploaded_count or res.body_filled):
@@ -604,7 +646,7 @@ def _publish_xiaohongshu(pdir: Path, res: PublishResult, *, title: str, body: st
             pdir,
             ("input[placeholder*='标题']", ".titleInput input", "input.d-text"),
             t,
-            max_len=20,
+            max_len=_TEXT_LIMITS["Xiaohongshu"].title,
             timeout=6.0,
         )
     if b:
@@ -612,7 +654,7 @@ def _publish_xiaohongshu(pdir: Path, res: PublishResult, *, title: str, body: st
             pdir,
             ("#quillEditor .ql-editor", ".ql-editor", "div[contenteditable='true'][role='textbox']", "[contenteditable='true']"),
             b,
-            max_len=1000,
+            max_len=_TEXT_LIMITS["Xiaohongshu"].body,
             timeout=6.0,
         )
     if auto and (res.uploaded_count or res.title_filled or res.body_filled):
@@ -632,7 +674,7 @@ def _publish_douyin(pdir: Path, res: PublishResult, *, title: str, body: str, fi
             pdir,
             ("input[placeholder*='标题']", "input[placeholder*='作品标题']"),
             t,
-            max_len=30,
+            max_len=_TEXT_LIMITS["Douyin"].title,
             timeout=6.0,
         )
     if b:
@@ -640,7 +682,7 @@ def _publish_douyin(pdir: Path, res: PublishResult, *, title: str, body: str, fi
             pdir,
             (".zone-container[contenteditable='true']", "[contenteditable='true']", "textarea"),
             b,
-            max_len=1000,
+            max_len=_TEXT_LIMITS["Douyin"].body,
             timeout=6.0,
         )
     if auto and (res.uploaded_count or res.body_filled):
@@ -658,9 +700,9 @@ def _publish_bilibili(pdir: Path, res: PublishResult, *, title: str, body: str, 
     if files:
         res.uploaded_count = _upload_files(pdir, files, ("input[type='file'][accept*='video']", "input[type='file']"), wait_after=3.5)
     if t:
-        res.title_filled = _fill_first(pdir, ("input[placeholder*='标题']", ".video-title input"), t, max_len=80, timeout=8.0)
+        res.title_filled = _fill_first(pdir, ("input[placeholder*='标题']", ".video-title input"), t, max_len=_TEXT_LIMITS["Bilibili"].title, timeout=8.0)
     if b:
-        res.body_filled = _fill_first(pdir, (".ql-editor", "textarea[placeholder*='简介']", "textarea"), b, max_len=2000, timeout=5.0)
+        res.body_filled = _fill_first(pdir, (".ql-editor", "textarea[placeholder*='简介']", "textarea"), b, max_len=_TEXT_LIMITS["Bilibili"].body, timeout=5.0)
     if auto and res.uploaded_count:
         time.sleep(1.2)
         res.published = _submit_once(pdir, (".submit-add",), ("立即投稿", "投稿"), timeout=50.0 if _has_video(files) else 20.0)
@@ -673,7 +715,7 @@ def _publish_threads(pdir: Path, res: PublishResult, *, title: str, body: str, f
     if files:
         res.uploaded_count = _upload_files(pdir, files, ("input[type='file']",), wait_after=2.0)
     if caption:
-        res.body_filled = _fill_first(pdir, ("div[role='textbox'][contenteditable='true']", "[contenteditable='true']"), caption, max_len=500, timeout=6.0)
+        res.body_filled = _fill_first(pdir, ("div[role='textbox'][contenteditable='true']", "[contenteditable='true']"), caption, max_len=_TEXT_LIMITS["Threads"].body, timeout=6.0)
     if auto and (res.body_filled or res.uploaded_count):
         time.sleep(0.8)
         res.published = _submit_once(pdir, (), ("post", "发布"), timeout=6.0)
@@ -685,9 +727,9 @@ def _publish_reddit(pdir: Path, res: PublishResult, *, title: str, body: str, fi
         _click_first(pdir, (), ("images & video", "media"), timeout=3.0)
         res.uploaded_count = _upload_files(pdir, files, ("input[type='file']",), wait_after=2.0)
     if t:
-        res.title_filled = _fill_first(pdir, ("textarea[name='title']", "input[name='title']", "faceplate-textarea-input"), t, max_len=300, timeout=6.0)
+        res.title_filled = _fill_first(pdir, ("textarea[name='title']", "input[name='title']", "faceplate-textarea-input"), t, max_len=_TEXT_LIMITS["Reddit"].title, timeout=6.0)
     if b:
-        res.body_filled = _fill_first(pdir, ("div[role='textbox'][contenteditable='true']", "textarea[name='body']", "textarea"), b, max_len=4000, timeout=4.0)
+        res.body_filled = _fill_first(pdir, ("div[role='textbox'][contenteditable='true']", "textarea[name='body']", "textarea"), b, max_len=_TEXT_LIMITS["Reddit"].body, timeout=4.0)
     if auto and (res.title_filled or res.body_filled or res.uploaded_count):
         time.sleep(0.8)
         res.published = _submit_once(pdir, ("button[type='submit']", "#submit-post-button"), ("post",), timeout=6.0)
@@ -700,7 +742,7 @@ def _publish_linkedin(pdir: Path, res: PublishResult, *, title: str, body: str, 
     if files:
         res.uploaded_count = _upload_files(pdir, files, ("input[type='file']",), wait_after=2.0)
     if caption:
-        res.body_filled = _fill_first(pdir, (".ql-editor[contenteditable='true']", "div[role='textbox']"), caption, max_len=3000, timeout=6.0)
+        res.body_filled = _fill_first(pdir, (".ql-editor[contenteditable='true']", "div[role='textbox']"), caption, max_len=_TEXT_LIMITS["LinkedIn"].body, timeout=6.0)
     if auto and (res.body_filled or res.uploaded_count):
         time.sleep(0.8)
         res.published = _submit_once(pdir, ("button.share-actions__primary-action",), ("post", "发布"), timeout=6.0)
@@ -711,7 +753,7 @@ def _publish_facebook(pdir: Path, res: PublishResult, *, title: str, body: str, 
     if files:
         res.uploaded_count = _upload_files(pdir, files, ("input[type='file']",), wait_after=2.5)
     if caption:
-        res.body_filled = _fill_first(pdir, ("div[role='textbox'][contenteditable='true']", "[contenteditable='true']"), caption, max_len=4000, timeout=6.0)
+        res.body_filled = _fill_first(pdir, ("div[role='textbox'][contenteditable='true']", "[contenteditable='true']"), caption, max_len=_TEXT_LIMITS["Facebook"].body, timeout=6.0)
     if auto and (res.body_filled or res.uploaded_count):
         time.sleep(0.8)
         res.published = _submit_once(pdir, (), ("publish", "post", "发布"), timeout=6.0)
@@ -722,9 +764,9 @@ def _publish_pinterest(pdir: Path, res: PublishResult, *, title: str, body: str,
     if files:
         res.uploaded_count = _upload_files(pdir, files, ("input[data-test-id='storyboard-upload-input']", "input[type='file']"), wait_after=2.5)
     if t:
-        res.title_filled = _fill_first(pdir, ("#storyboard-selector-title", "input[placeholder*='title' i]"), t, max_len=100, timeout=6.0)
+        res.title_filled = _fill_first(pdir, ("#storyboard-selector-title", "input[placeholder*='title' i]"), t, max_len=_TEXT_LIMITS["Pinterest"].title, timeout=6.0)
     if b:
-        res.body_filled = _fill_first(pdir, (".public-DraftEditor-content", "[contenteditable='true']", "textarea"), b, max_len=500, timeout=5.0)
+        res.body_filled = _fill_first(pdir, (".public-DraftEditor-content", "[contenteditable='true']", "textarea"), b, max_len=_TEXT_LIMITS["Pinterest"].body, timeout=5.0)
     if auto and (res.uploaded_count or res.title_filled or res.body_filled):
         time.sleep(0.8)
         res.published = _submit_once(pdir, ("button[data-test-id='storyboard-creation-nav-done']",), ("publish", "发布"), timeout=6.0)
@@ -732,9 +774,15 @@ def _publish_pinterest(pdir: Path, res: PublishResult, *, title: str, body: str,
 
 def _publish_generic(pdir: Path, res: PublishResult, *, title: str, body: str, files: list[str], auto: bool) -> None:
     _, caption = _compose_caption(title, body, separate_title=False)
+    # The generic editor has no platform-specific length or truncation policy.
+    # Stop before media upload so a truncated or media-only post cannot be sent.
+    max_len = _GENERIC_CAPTION_LIMIT
+    if len(caption) > max_len:
+        res.warning = f"标题与正文合计 {len(caption)} 字符，超过通用编辑器的 {max_len} 字符上限，请人工核对"
+        return
     if files:
         res.uploaded_count = _upload_files(pdir, files, ("input[type='file']",), wait_after=1.5)
     if caption:
-        res.body_filled = _fill_first(pdir, ("[contenteditable='true']", "textarea", "[role='textbox']"), caption, max_len=4000)
+        res.body_filled = _fill_first(pdir, ("[contenteditable='true']", "textarea", "[role='textbox']"), caption, max_len=max_len)
     if auto and (res.body_filled or res.uploaded_count):
         res.published = _submit_once(pdir, (), ("publish", "post", "发布", "立即发布"), timeout=4.0)

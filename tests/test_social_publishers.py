@@ -81,6 +81,68 @@ def test_auto_publish_flow_all_12_platforms(platform: str, tmp_path: Path):
         assert any(len(t) > 500 for t in filled_texts)
 
 
+@pytest.mark.parametrize("platform", ALL_12_PLATFORMS)
+def test_preflight_matches_the_text_actually_filled(platform: str, tmp_path: Path):
+    title, body = " 标题 " + "T" * 350, "文" * 5100
+    check = social_publishers.preflight_social_text(platform, title, body)
+    fields = check["fields"]
+    assert check["dedicated_adapter"]
+    assert set(fields) in ({"caption"}, {"title", "body"})
+    expected = {"title": title.strip(), "body": body, "caption": title.strip() + "\n\n" + body}
+    with (
+        patch.object(social_publishers.cdp, "navigate"),
+        patch.object(social_publishers, "_check_login_required", return_value=False),
+        patch.object(social_publishers, "_wait_any_selector", return_value="textarea"),
+        patch.object(social_publishers.cdp, "fill") as fill,
+        patch.object(social_publishers, "_click_first", return_value=True),
+        patch.object(social_publishers.time, "sleep"),
+    ):
+        social_publishers.publish_to_platform(
+            tmp_path, platform=platform, title=title, body=body, publish_mode="draft",
+        )
+    assert fill.call_count == len(fields)
+    for key, call in zip(fields, fill.call_args_list):
+        field = fields[key]
+        assert field["length"] == len(expected[key])
+        assert field["over_by"] == field["length"] - field["limit"] > 0
+        assert call.args[2] == expected[key][:field["limit"]]
+
+
+def test_preflight_aliases_dedup_and_unknown_platform():
+    check = social_publishers.preflight_social_text
+    assert check("xhs")["fields"]["body"] == {"length": 0, "limit": 1000, "over_by": 0}
+    assert check("Threads", "Hi", "abc")["fields"]["caption"]["length"] == 7
+    assert check("Threads", "HI", "hi" + "a" * 498)["fields"]["caption"]["over_by"] == 0
+    for name in ("", "   ", "Example"):
+        assert not check(name)["dedicated_adapter"]
+        assert check(name)["fields"] == {}
+
+
+@pytest.mark.parametrize("mode", ["auto", "draft"])
+@pytest.mark.parametrize("length", [4000, 4001, 4527])
+def test_generic_caption_limit_includes_title_and_separator(tmp_path: Path, mode: str, length: int):
+    result = social_publishers.PublishResult("Example", "https://example.invalid", publish_mode=mode)
+    body = "文" * (length - 3)
+    with (
+        patch.object(social_publishers, "_upload_files", return_value=1) as upload,
+        patch.object(social_publishers, "_wait_any_selector", return_value="textarea"),
+        patch.object(social_publishers.cdp, "fill") as fill,
+        patch.object(social_publishers, "_submit_once", return_value=True) as submit,
+    ):
+        social_publishers._publish_generic(
+            tmp_path, result, title="题", body=body, files=["example.png"], auto=mode == "auto",
+        )
+    if length == 4000:
+        assert fill.call_args.args[2] == "题\n\n" + body
+        assert submit.call_count == int(mode == "auto")
+        assert not result.warning
+    else:
+        upload.assert_not_called()
+        fill.assert_not_called()
+        submit.assert_not_called()
+        assert str(length) in result.warning and not result.published
+
+
 def test_draft_mode_never_clicks_publish(tmp_path: Path):
     with (
         patch.object(social_publishers.cdp, "navigate"),

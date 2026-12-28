@@ -656,6 +656,18 @@ Optional commercial or community extensions registered via `moltskin/services/co
 | GET / POST / DELETE | `/bookmarks` · `/bookmarks/bulk` · `/bookmarks/{id}` | Manage global/group shared bookmarks non-destructively injected into Chromium's `Default/Bookmarks` |
 | POST | `/profiles/{id}/warmup` · `/warmup/batch` | Run Cookie Robot warm-up (`social_global` \| `ecommerce_us` \| `tech_creator` or custom `urls`) |
 
+### Social text preflight
+
+With the social plugin and full toolset, `social_preflight_text(platform, title="", content_body="")`
+returns local editor limits and counts without opening a browser or creating a task.
+For example, `social_preflight_text("Threads", "Hi", "abc")` reports a single
+`caption` with `length: 7`, `limit: 500` and `over_by: 0` (including two newlines).
+Separate editors report `title` and `body`. Counts use Python characters after trimming.
+These limits describe the local adapter version, not a platform guarantee.
+An unknown or blank platform returns `dedicated_adapter: false` and empty `fields`.
+The generic editor stops before upload or fill if its combined caption exceeds
+4,000 characters. Existing dedicated adapters retain their clipping behavior.
+
 ## MCP Server (Claude Code / Codex / Claude Desktop / Cursor)
 
 Start `Moltskin.app` or `python run.py`, then point your MCP client at `moltskin/services/core/mcp_server.py` (auto-discovers `./data` and `~/Library/Application Support/Moltskin` on macOS):
@@ -684,7 +696,7 @@ Supports `--toolset safe|core|full` (`safe`: 29 least-privilege page-control too
 - **Stealth & Humanized Page Control**: `list_pages`, `new_page`, `open_or_reuse_tab`, `activate_page`, `close_page`, `navigate_page`, `navigate_history`, `wait_for_page`, `snapshot_page` (compact `@N` digest default), `run_browser_steps`, `move_mouse`, `click_page`, `hover_page`, `drag_page`, `scroll_page`, `fill_page`, `press_key`, `handle_dialog`, `upload_file_to_page`, `download_click` (supports `stage_to_media_vault=True`), `capture_network_json`, `evaluate_page`, `screenshot_page` (returns native MCP `Image` content)
 - **Social Media, Calendar, Synchronizer & Warm-Up**: `get_profile_totp`, `autofill_profile_login`, `paste_as_human`, `arrange_windows`, `broadcast_windows`, `warmup_profile`, `manage_bookmarks`, `stage_social_media`, `schedule_social_post`, `fanout_social_post`, `batch_schedule_social_posts`, `list_social_calendar`, `run_social_calendar_task`
 - **Cookies, Sync, Extensions & Schedules**: `get_cookies`, `set_cookies`, `copy_cookies`, `sync_profile_state`, `list_extensions`, `set_profile_extensions`, `list_schedules`, `create_schedule`, `run_schedule`, `list_groups`, `create_group`, `list_tags`, `stats`
-- **Dynamic Plugin MCP Tools (`--toolset full`)**: `ai_accounts` (`ai_accounts_list`, `ai_accounts_refresh_quotas`, `ai_accounts_smart_switch`, `ai_accounts_cooldown`), `social` (`social_analytics_summary`, `social_list_warmup_plans`), `ai_web` (`ai_web_dashboard`, `ai_web_check_window`), `ecommerce` (`ecommerce_dashboard`, `ecommerce_preflight_store`), `scraper` (`scraper_dashboard`, `scraper_site_cli_directory`, `scraper_run_site_cli`).
+- **Dynamic Plugin MCP Tools (`--toolset full`)**: `ai_accounts` (`ai_accounts_list`, `ai_accounts_refresh_quotas`, `ai_accounts_smart_switch`, `ai_accounts_cooldown`), `social` (`social_analytics_summary`, `social_list_warmup_plans`, `social_preflight_text`), `ai_web` (`ai_web_dashboard`, `ai_web_check_window`), `ecommerce` (`ecommerce_dashboard`, `ecommerce_preflight_store`), `scraper` (`scraper_dashboard`, `scraper_site_cli_directory`, `scraper_run_site_cli`).
 
 ## Python SDK
 

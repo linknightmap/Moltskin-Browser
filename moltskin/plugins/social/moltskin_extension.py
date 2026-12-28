@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
-from moltskin.services.core import db, social_ops
+from moltskin.services.core import db, social_ops, social_publishers
 from moltskin.services.core.extensions_loader import MoltskinExtension
 
 from . import router as plugin_router
@@ -89,6 +89,16 @@ def _run_social_warmup_action(
 
 def _register_mcp_tools(mcp: Any, request_fn: Callable[..., Any]) -> None:
     """Expose Social Ops workbench tools to external MCP clients when the plugin is enabled."""
+
+    @mcp.tool()
+    def social_preflight_text(platform: str, title: str = "", content_body: str = "") -> dict[str, Any]:
+        """Check local publisher text limits before composing or scheduling a post.
+
+        Pass just the platform for limits, then include the text to check each field.
+        Revise fields with positive over_by. No dedicated adapter means limits are
+        unknown. This local calculation does not check platform acceptance or publish.
+        """
+        return social_publishers.preflight_social_text(platform, title, content_body)
 
     @mcp.tool()
     def social_analytics_summary(platform: str = "all") -> dict[str, Any]:

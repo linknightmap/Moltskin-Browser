@@ -135,6 +135,13 @@ moltskin mcp --toolset safe --auto-start
 moltskin mcp --toolset full --auto-start   # unlocks AI Account Pool (Muse/ChatGPT/Claude) + Social Calendar MCP tools
 ```
 
+### Social text limits (full toolset with the social plugin)
+
+Use `social_preflight_text(platform)` before writing. Check the finished post with
+`social_preflight_text(platform, title, content_body)` for **each** destination.
+If `dedicated_adapter` is false, the limits are unknown. Revise any field with
+positive `over_by` before scheduling. These are local editor limits only.
+
 ### AI Account Pool (Muse Video) → Social Matrix Fanout (MCP `--toolset full`)
 
 When running `moltskin-mcp --toolset full` with `ai_accounts` and `social` plugins enabled, chain quota-aware video generation and staggered multi-platform publishing end-to-end (works with both master and scoped `msk_` tokens):
