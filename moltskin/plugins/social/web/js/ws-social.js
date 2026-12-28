@@ -197,6 +197,7 @@
   }
 
   const DRAFT_HINT_PLATFORMS = {
+    Toutiao: "今日头条仅填写纯文字文章，自动模式也需人工预览、确认声明并发布",
     Reddit: "Reddit 发帖通常需手动选择目标 Subreddit 社区，建议优先选「仅备好草稿」",
     Pinterest: "Pinterest 需选择目标画板 (Board)，建议优先选「仅备好草稿」",
     Facebook: "Facebook 公共主页/群组选择器常变动，建议优先选「仅备好草稿」",

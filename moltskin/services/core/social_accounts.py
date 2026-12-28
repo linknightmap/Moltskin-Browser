@@ -157,6 +157,14 @@ SOCIAL_PLATFORMS: dict[str, dict[str, str]] = {
         "url": "https://passport.bilibili.com/login",
         "home_url": "https://www.bilibili.com/",
     },
+    "toutiao": {
+        "id": "toutiao",
+        "label": "今日头条",
+        "short": "头条",
+        "color": "#ed4040",
+        "url": "https://mp.toutiao.com/",
+        "home_url": "https://www.toutiao.com/",
+    },
     "threads": {
         "id": "threads",
         "label": "Threads",
@@ -387,6 +395,9 @@ _PLATFORM_ALIASES = {
     "抖音": "douyin",
     "b站": "bilibili",
     "bili": "bilibili",
+    "今日头条": "toutiao",
+    "头条号": "toutiao",
+    "头条": "toutiao",
 }
 
 PLATFORM_DOMAINS: dict[str, tuple[str, ...]] = {
@@ -405,6 +416,7 @@ PLATFORM_DOMAINS: dict[str, tuple[str, ...]] = {
     "xiaohongshu": ("xiaohongshu.com",),
     "douyin": ("douyin.com",),
     "bilibili": ("bilibili.com",),
+    "toutiao": ("toutiao.com",),
     "threads": ("threads.net",),
     "amazon": (
         "amazon.com", "amazon.ca", "amazon.com.mx", "amazon.com.br", "amazon.co.uk", "amazon.de",

@@ -63,7 +63,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
                 "type": "object",
                 "properties": {
                     "query": {"type": "string", "description": "可选：按名称、账号用户名、备注、已打开标签页标题/URL 或中文平台名模糊筛选"},
-                    "platform": {"type": "string", "description": "可选：按社媒平台筛选，如 douyin/抖音, xiaohongshu/小红书, tiktok, x, instagram, facebook, reddit, youtube, bilibili"},
+                    "platform": {"type": "string", "description": "可选：按社媒平台筛选，如 douyin/抖音, xiaohongshu/小红书, tiktok, x, instagram, facebook, reddit, youtube, bilibili, toutiao/今日头条"},
                 },
             },
         },
@@ -724,7 +724,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
                     },
                     "platform": {
                         "type": "string",
-                        "description": "社媒平台，如 TikTok、X、Instagram、YouTube、Xiaohongshu、Douyin、Bilibili、Threads、Reddit、LinkedIn、Facebook、Pinterest；留空自动按窗口绑定平台识别",
+                        "description": "社媒平台，如 TikTok、X、Instagram、YouTube、Xiaohongshu、Douyin、Bilibili、Toutiao（纯文字待审）、Threads、Reddit、LinkedIn、Facebook、Pinterest；留空自动按窗口绑定平台识别",
                     },
                     "title": {"type": "string", "description": "发帖主题 / 标题（必填）"},
                     "content_body": {"type": "string", "description": "发帖正文与 #标签"},

@@ -81,6 +81,79 @@ def test_auto_publish_flow_all_12_platforms(platform: str, tmp_path: Path):
         assert any(len(t) > 500 for t in filled_texts)
 
 
+@pytest.mark.parametrize("platform", ["今日头条", "头条号", "头条", "toutiao", "Toutiao"])
+def test_toutiao_creator_urls_and_aliases(platform: str):
+    from moltskin.services.core import social_accounts
+
+    assert social_accounts.normalize_platform(platform) == "toutiao"
+    assert social_publishers.normalize_platform(platform) == "Toutiao"
+    studio = social_publishers.PLATFORM_STUDIO_URLS["Toutiao"]
+    assert social_accounts.match_platform_for_url(studio) == "toutiao"
+    assert studio.endswith("/graphic/publish")
+    assert social_publishers.PLATFORM_MANAGE_POSTS_URLS["Toutiao"].endswith("/manage/content/all")
+
+
+@pytest.mark.parametrize("mode", ["draft", "auto"])
+def test_toutiao_prepares_full_article_without_submitting(tmp_path: Path, mode: str):
+    body = "第一段\n" + "文" * 4100 + "末段"
+    with (
+        patch.object(social_publishers.cdp, "navigate", return_value={"target_id": "article"}) as nav,
+        patch.object(social_publishers, "_check_login_required", return_value=False),
+        patch.object(social_publishers.cdp, "wait_for"),
+        patch.object(social_publishers.cdp, "evaluate", side_effect=[
+            {"result": ["", ""]}, {"result": ["标题", ""]}, {"result": ["标题", body.replace("\n", "")]},
+        ]),
+        patch.object(social_publishers.cdp, "fill") as fill,
+        patch.object(social_publishers, "_click_first") as click,
+        patch.object(social_publishers.time, "sleep"),
+    ):
+        result = social_publishers.publish_to_platform(
+            tmp_path, platform="头条号", title="标题", body=body, publish_mode=mode,
+        )
+    assert nav.call_args.args[1] == "https://mp.toutiao.com/profile_v4/graphic/publish"
+    assert [c.args[2] for c in fill.call_args_list] == ["标题", body]
+    assert all(c.kwargs["target_id"] == "article" and not c.kwargs["clear"] for c in fill.call_args_list)
+    assert result.title_filled and result.body_filled
+    assert not result.submitted and not result.published
+    click.assert_not_called()
+
+
+@pytest.mark.parametrize("states, writes", [
+    ([None], 0),
+    ([["", "已有草稿"]], 0),
+    ([["", ""], ["不匹配", ""]], 1),
+    ([["", ""], ["标题", ""], ["标题", "部分"]], 2),
+])
+def test_toutiao_stops_on_editor_mismatch(tmp_path: Path, states, writes):
+    result = social_publishers.PublishResult("Toutiao", "https://mp.toutiao.com/")
+    with (
+        patch.object(social_publishers.cdp, "wait_for"),
+        patch.object(social_publishers.cdp, "evaluate", side_effect=states),
+        patch.object(social_publishers.cdp, "fill") as fill,
+        patch.object(social_publishers, "_submit_once") as submit,
+    ):
+        social_publishers._publish_toutiao(
+            tmp_path, result, title="标题", body="完整正文", files=[], target_id="article",
+        )
+    assert result.warning and not result.body_filled
+    assert fill.call_count == writes
+    submit.assert_not_called()
+
+
+def test_toutiao_does_not_silently_drop_media_or_edit_a_custom_url(tmp_path: Path):
+    with patch.object(social_publishers.cdp, "navigate") as nav:
+        result = social_publishers.publish_to_platform(
+            tmp_path, platform="Toutiao", title="标题", body="正文", target_url="https://example.invalid/",
+        )
+        assert result.warning
+        nav.assert_not_called()
+    result = social_publishers.PublishResult("Toutiao", "https://mp.toutiao.com/")
+    social_publishers._publish_toutiao(
+        tmp_path, result, title="标题", body="正文", files=["image.png"], target_id="article",
+    )
+    assert result.warning and not result.body_filled
+
+
 def test_draft_mode_never_clicks_publish(tmp_path: Path):
     with (
         patch.object(social_publishers.cdp, "navigate"),

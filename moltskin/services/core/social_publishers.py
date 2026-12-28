@@ -1,8 +1,8 @@
 """Multi-platform social media publishing adapters driven by Moltskin CDP.
 
-Supports all 12 major global & Chinese social platforms:
+Supported social platforms (Toutiao prepares text articles for review):
   TikTok, X, Instagram, YouTube, Xiaohongshu, Douyin, Bilibili,
-  Threads, Reddit, LinkedIn, Facebook, Pinterest.
+  Threads, Reddit, LinkedIn, Facebook, Pinterest, Toutiao.
 
 Each adapter follows a unified, resilient lifecycle:
   1. Navigate to the platform's creator studio / composer URL
@@ -32,6 +32,7 @@ PLATFORM_STUDIO_URLS: dict[str, str] = {
     "Xiaohongshu": "https://creator.xiaohongshu.com/publish/publish",
     "Douyin": "https://creator.douyin.com/creator-micro/content/upload",
     "Bilibili": "https://member.bilibili.com/platform/upload/video/frame",
+    "Toutiao": "https://mp.toutiao.com/profile_v4/graphic/publish",
     "Threads": "https://www.threads.net/",
     "Reddit": "https://www.reddit.com/submit",
     "LinkedIn": "https://www.linkedin.com/feed/",
@@ -47,6 +48,7 @@ PLATFORM_HOME_URLS: dict[str, str] = {
     "Xiaohongshu": "https://www.xiaohongshu.com/explore",
     "Douyin": "https://www.douyin.com/",
     "Bilibili": "https://www.bilibili.com/",
+    "Toutiao": "https://www.toutiao.com/",
     "Threads": "https://www.threads.net/",
     "Reddit": "https://www.reddit.com/",
     "LinkedIn": "https://www.linkedin.com/feed/",
@@ -63,6 +65,7 @@ PLATFORM_MANAGE_POSTS_URLS: dict[str, str] = {
     "Xiaohongshu": "https://creator.xiaohongshu.com/new/note-manager",
     "Douyin": "https://creator.douyin.com/creator-micro/content/manage",
     "Bilibili": "https://member.bilibili.com/platform/upload-manager/article",
+    "Toutiao": "https://mp.toutiao.com/profile_v4/manage/content/all",
     "Threads": "https://www.threads.net/",
     "Reddit": "https://www.reddit.com/user/me/submitted/",
     "LinkedIn": "https://www.linkedin.com/in/me/recent-activity/all/",
@@ -87,6 +90,10 @@ _PLATFORM_ALIASES: dict[str, str] = {
     "抖音": "Douyin",
     "bilibili": "Bilibili",
     "b站": "Bilibili",
+    "toutiao": "Toutiao",
+    "今日头条": "Toutiao",
+    "头条号": "Toutiao",
+    "头条": "Toutiao",
     "threads": "Threads",
     "reddit": "Reddit",
     "linkedin": "LinkedIn",
@@ -421,7 +428,7 @@ def publish_to_platform(
     target_url: str = "",
     publish_mode: str = "auto",
 ) -> PublishResult:
-    """Execute platform-aware publishing flow over CDP for any of the 12 supported platforms."""
+    """Execute platform-aware publishing flow over CDP for supported platforms."""
     pdir = Path(profile_dir)
     plat = normalize_platform(platform)
     mode = "draft" if str(publish_mode).lower() == "draft" else "auto"
@@ -437,7 +444,11 @@ def publish_to_platform(
         result.warning = "正文与素材均为空，已自动拦截防误发空白内容"
         return result
 
-    cdp.navigate(pdir, studio_url, wait_until="domcontentloaded", timeout=22.0)
+    if plat == "Toutiao" and studio_url != PLATFORM_STUDIO_URLS[plat]:
+        result.warning = "今日头条仅支持新建文章，请使用默认创作入口"
+        return result
+
+    page = cdp.navigate(pdir, studio_url, wait_until="domcontentloaded", timeout=22.0)
     time.sleep(1.5)
     result.steps.append(f"navigated:{studio_url}")
 
@@ -462,6 +473,8 @@ def publish_to_platform(
         _publish_douyin(pdir, result, title=title, body=body, files=files, auto=auto)
     elif plat == "Bilibili":
         _publish_bilibili(pdir, result, title=title, body=body, files=files, auto=auto)
+    elif plat == "Toutiao":
+        _publish_toutiao(pdir, result, title=title, body=body, files=local_files or [], target_id=page["target_id"])
     elif plat == "Threads":
         _publish_threads(pdir, result, title=title, body=body, files=files, auto=auto)
     elif plat == "Reddit":
@@ -664,6 +677,57 @@ def _publish_bilibili(pdir: Path, res: PublishResult, *, title: str, body: str, 
     if auto and res.uploaded_count:
         time.sleep(1.2)
         res.published = _submit_once(pdir, (".submit-add",), ("立即投稿", "投稿"), timeout=50.0 if _has_video(files) else 20.0)
+
+
+def _publish_toutiao(
+    pdir: Path, res: PublishResult, *, title: str, body: str, files: list[str], target_id: str,
+) -> None:
+    """Prepare a text article. Preview, declarations and final submission require human review."""
+    title, body = _compose_caption(title, body, separate_title=True)
+    if files or not title or not body:
+        res.warning = "今日头条仅支持纯文字文章，请提供标题和正文，不要附加素材"
+        return
+
+    title_sel = ".editor-title textarea"
+    body_sel = '.syl-editor .ProseMirror[contenteditable="true"]'
+    origin = "https://mp.toutiao.com"
+
+    def read_editor():
+        # Exclude ProseMirror's visible placeholder and the separate AI prompt textarea.
+        return _unwrap_cdp_eval(cdp.evaluate(pdir, f"""
+            (() => {{
+              if (location.origin !== '{origin}' || location.pathname !== '/profile_v4/graphic/publish') return null;
+              const titles = document.querySelectorAll('{title_sel}');
+              const bodies = document.querySelectorAll('{body_sel}');
+              if (titles.length !== 1 || bodies.length !== 1) return null;
+              const editor = bodies[0].cloneNode(true);
+              editor.querySelectorAll('.syl-placeholder').forEach(el => el.remove());
+              if (editor.querySelector('img, video, audio, iframe, figure')) return null;
+              return [titles[0].value, editor.textContent];
+            }})()
+        """, target_id=target_id, isolated=True))
+
+    try:
+        cdp.wait_for(pdir, selector=body_sel, target_id=target_id, timeout=8.0)
+        if read_editor() != ["", ""]:
+            res.warning = "未找到空白头条编辑器，已停止以免覆盖已有内容"
+            return
+        cdp.fill(pdir, title_sel, title, target_id=target_id, expected_origin=origin, clear=False)
+        if read_editor() != [title, ""]:
+            res.warning = "标题回读不一致或正文已有内容，请人工核对"
+            return
+        # Keep the complete article. The generic caption limit does not apply here.
+        cdp.fill(pdir, body_sel, body, target_id=target_id, expected_origin=origin, clear=False)
+        current = read_editor()
+        if not current or current[0] != title or "".join(current[1].splitlines()) != "".join(body.splitlines()):
+            res.warning = "头条编辑器内容与原稿不一致，请人工核对"
+            return
+    except cdp.CDPError:
+        res.warning = "头条编辑器操作未完成，请先核对页面内容"
+        return
+    res.title_filled = res.body_filled = True
+    if res.publish_mode == "auto":
+        res.warning = "头条文章需要人工预览、确认声明并发布"
 
 
 def _publish_threads(pdir: Path, res: PublishResult, *, title: str, body: str, files: list[str], auto: bool) -> None:

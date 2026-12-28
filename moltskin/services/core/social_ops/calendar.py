@@ -555,12 +555,17 @@ def execute_calendar_task(
         raw_media_urls = json.loads(task["media_urls"] or "[]") if task_type == "post" else []
         local_files = resolve_media_local_paths(raw_media_urls) if task_type == "post" else []
         has_local_refs = any(not str(u).startswith(("http://", "https://")) for u in raw_media_urls if str(u).strip())
-        if task_type == "post" and has_local_refs and not local_files:
-            summary = "关联的本地视频/图片素材已丢失或损坏，已自动拦截防误发残缺内容"
+        # Remote URLs do not appear in local_files. Never silently drop them for a text-only editor.
+        unsupported_media = platform == "Toutiao" and bool(raw_media_urls)
+        if unsupported_media or (has_local_refs and not local_files):
+            summary = (
+                "今日头条仅支持纯文字文章，请移除图片和视频素材"
+                if unsupported_media else "关联的本地视频/图片素材已丢失或损坏，已自动拦截防误发残缺内容"
+            )
             task_state.finish_calendar_task(task_id, claimed_version, "failed", summary)
             claimed = False
             _notify(
-                title=f"社媒发帖素材缺失 · {platform}",
+                title=f"社媒发帖素材不支持 · {platform}" if unsupported_media else f"社媒发帖素材缺失 · {platform}",
                 message=f"窗口「{prof['name']}」任务《{task['title']}》：{summary}",
                 level="error",
                 extra={"task_id": task_id, "profile_id": profile_id, "platform": platform},

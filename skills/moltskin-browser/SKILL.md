@@ -135,6 +135,13 @@ moltskin mcp --toolset safe --auto-start
 moltskin mcp --toolset full --auto-start   # unlocks AI Account Pool (Muse/ChatGPT/Claude) + Social Calendar MCP tools
 ```
 
+### Toutiao text articles
+
+Use the existing `schedule_social_post` tool with `platform="Toutiao"`, a title,
+`content_body` and `publish_mode="draft"`. Use a new article with no media or custom URL.
+Even in auto mode, the editor stays open for manual preview, declarations and publishing.
+Check draft persistence in the creator studio before closing the tab.
+
 ### AI Account Pool (Muse Video) → Social Matrix Fanout (MCP `--toolset full`)
 
 When running `moltskin-mcp --toolset full` with `ai_accounts` and `social` plugins enabled, chain quota-aware video generation and staggered multi-platform publishing end-to-end (works with both master and scoped `msk_` tokens):

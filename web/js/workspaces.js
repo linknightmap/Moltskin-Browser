@@ -448,7 +448,7 @@
 (function initRoleWindowPages() {
   const SOCIAL_OPS_KEYS = [
     "x", "tiktok", "instagram", "facebook", "reddit", "youtube", "discord", "linkedin", "telegram", "pinterest",
-    "xiaohongshu", "douyin", "bilibili", "threads",
+    "xiaohongshu", "douyin", "bilibili", "toutiao", "threads",
     "gmail", "outlook", "protonmail", "yahoo", "email",
   ];
 

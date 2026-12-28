@@ -1484,6 +1484,19 @@ def test_dark_mode_proxy_box_and_ui_mode_sync(panel, data_dir):
     assert (data_dir / "panel_ui_mode").read_text(encoding="utf-8").strip() == "dark"
 
 
+def test_toutiao_calendar_shows_manual_review_hint(builtin_plugins, panel):
+    panel.wait_for_function("() => !state.loading && !dashboardLoading")
+    panel.evaluate("go('social-calendar')")
+    panel.locator("#calCreateTaskBtn").click()
+    platform = panel.locator("#calTaskPlatform")
+    platform.select_option("Toutiao")
+    expect(panel.locator("#calPlatformTierHint")).to_contain_text("人工预览")
+    expect(panel.locator('#cbmPlatform option[value="Toutiao"]')).to_have_count(1)
+    expect(panel.locator('#calPlatformFilter option[value="Toutiao"]')).to_have_count(1)
+    platform.select_option("X")
+    expect(panel.locator("#calPlatformTierHint")).to_be_hidden()
+
+
 def test_calendar_review_requires_explicit_versioned_decision_without_dispatch(builtin_plugins, panel):
     from moltskin.services.core import db, social_ops
 

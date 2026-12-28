@@ -63,6 +63,42 @@ def _published():
     return social_publishers.PublishResult(platform="X", studio_url="https://example.invalid", published=True)
 
 
+def test_toutiao_remote_media_stops_before_launch(env, monkeypatch):
+    client, pid = env
+    task = social_ops.create_calendar_task({
+        "profile_id": pid, "platform": "Toutiao", "title": "标题", "content_body": "正文",
+        "media_urls": ["https://example.invalid/photo.jpg"], "jitter_minutes": 0,
+        "scheduled_at": (datetime.now().astimezone() - timedelta(minutes=1)).isoformat(),
+    })
+    monkeypatch.setattr(social_publishers, "publish_to_platform", Mock())
+    result = client.post(f"{CALENDAR}/{task['id']}/run").raise_for_status().json()["data"]
+    assert result["status"] == "failed" and "纯文字" in result["summary"]
+    launcher.launch.assert_not_called()
+    social_publishers.publish_to_platform.assert_not_called()
+
+
+def test_toutiao_auto_task_leaves_editor_for_review(env, monkeypatch):
+    client, pid = env
+    task = social_ops.create_calendar_task({
+        "profile_id": pid, "platform": "头条号", "title": "标题", "content_body": "正文",
+        "publish_mode": "auto", "jitter_minutes": 0,
+        "scheduled_at": (datetime.now().astimezone() - timedelta(minutes=1)).isoformat(),
+    })
+    assert task["platform"] == "Toutiao"
+    monkeypatch.setattr(social_publishers, "time", SimpleNamespace(sleep=lambda _: None))
+    monkeypatch.setattr(social_publishers, "_check_login_required", Mock(return_value=False))
+    monkeypatch.setattr(cdp, "navigate", Mock(return_value={"target_id": "article"}))
+    monkeypatch.setattr(cdp, "wait_for", Mock())
+    monkeypatch.setattr(cdp, "evaluate", Mock(side_effect=[["", ""], ["标题", ""], ["标题", "正文"]]))
+    monkeypatch.setattr(cdp, "fill", Mock())
+    monkeypatch.setattr(social_publishers, "_submit_once", Mock())
+    result = client.post(f"{CALENDAR}/{task['id']}/run").raise_for_status().json()["data"]
+    assert result["status"] == "pending_approval"
+    assert "人工预览" in result["summary"]
+    assert cdp.fill.call_count == 2
+    social_publishers._submit_once.assert_not_called()
+
+
 def test_manual_and_automatic_claims_and_stale_queue(env, monkeypatch):
     client, pid = env
     entered, release = threading.Event(), threading.Event()

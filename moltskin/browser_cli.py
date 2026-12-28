@@ -3868,7 +3868,7 @@ def main(argv: list[str] | None = None) -> int:
     p_s_sched.add_argument("--media", action="append", default=[], help="Local media path to auto-stage (repeatable)")
     p_s_sched.add_argument("--media-url", action="append", default=[], help="Already-staged /api/v1/social-ops/media/... URL (repeatable)")
     p_s_sched.add_argument("--profile", "-p", default="", help="Target profile name or ID")
-    p_s_sched.add_argument("--platform", default="TikTok", help="Platform name (e.g. TikTok, Xiaohongshu, X, Instagram, YouTube, Douyin)")
+    p_s_sched.add_argument("--platform", default="TikTok", help="Platform name (e.g. TikTok, Xiaohongshu, X, Instagram, YouTube, Douyin, Toutiao)")
     p_s_sched.add_argument("--at", default="", help="Scheduled local time YYYY-MM-DDTHH:MM (defaults to now)")
     p_s_sched.add_argument("--target-url", default="", help="Optional custom creator upload URL")
     p_s_sched.add_argument("--jitter", type=int, default=12, help="Random schedule jitter in minutes (default 12)")

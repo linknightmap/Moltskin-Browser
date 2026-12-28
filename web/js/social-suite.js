@@ -13,6 +13,7 @@ const SOCIAL_META = {
   xiaohongshu: { label: "小红书", icon: "xiaohongshu", color: "#FF2442", url: "https://www.xiaohongshu.com/explore" },
   douyin: { label: "抖音", icon: "tiktok", color: "#111827", url: "https://www.douyin.com/" },
   bilibili: { label: "B站", icon: "bilibili", color: "#00A1D6", url: "https://www.bilibili.com/" },
+  toutiao: { label: "今日头条", icon: "web", color: "#ED4040", url: "https://www.toutiao.com/" },
   threads: { label: "Threads", icon: "threads", color: "#111827", url: "https://www.threads.net/" },
   amazon: { label: "Amazon", icon: "amazon", color: "#232F3E", url: "https://sellercentral.amazon.com/" },
   tiktok_shop: { label: "TikTok Shop", icon: "tiktok", color: "#0f172a", url: "https://seller-us.tiktok.com/" },
