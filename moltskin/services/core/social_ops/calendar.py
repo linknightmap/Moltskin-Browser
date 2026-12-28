@@ -35,6 +35,24 @@ def _notify(**kwargs: Any) -> None:
         _log.exception("Failed to deliver calendar notification")
 
 
+def _publication_evidence(pub: social_publishers.PublishResult | None) -> dict[str, str]:
+    """Report browser observations separately from task completion or public visibility."""
+    if pub is None:
+        return {"submission": "unknown", "blocker": "unknown", "public_visibility": "unverified"}
+    blocker = "none_detected"
+    if pub.login_required:
+        blocker = "login_required"
+    elif pub.captcha_blocked:
+        blocker = "verification_required"
+    elif pub.warning:
+        blocker = "warning"
+    return {
+        "submission": "click_observed" if pub.submitted or pub.published else "no_click_observed",
+        "blocker": blocker,
+        "public_visibility": "unverified",
+    }
+
+
 def _hydrate_calendar_row(row: Any) -> dict[str, Any]:
     d = dict(row)
     d.pop("run_owner", None)
@@ -406,6 +424,7 @@ def execute_calendar_task(
     claimed = False
     claimed_version = 1
     publication_possible = False
+    pub = None
     evidence_file = ""
     lease_owner = f"timeslice:{task_id}:{uuid.uuid4().hex[:8]}"
     lease_profile_id = ""
@@ -674,6 +693,7 @@ def execute_calendar_task(
                     "platform": platform,
                     "status": final_status,
                     "evidence_screenshot": evidence_file,
+                    "publication": _publication_evidence(pub),
                 },
             )
         try:
@@ -692,13 +712,15 @@ def execute_calendar_task(
             "summary": summary,
             "evidence_screenshot": evidence_file,
             "evidence_url": f"/api/v1/social-ops/evidence/{evidence_file}" if evidence_file else "",
+            **({"publication": _publication_evidence(pub)} if pub is not None else {}),
         }
     except Exception as exc:  # noqa: BLE001
         if not claimed:
             raise
         if publication_possible:
             _log.exception("Unable to confirm the result for task %s", task_id)
-            return task_state.require_post_review(task_id, claimed_version, evidence_file)
+            review = task_state.require_post_review(task_id, claimed_version, evidence_file)
+            return {**review, "publication": _publication_evidence(pub)}
         if isinstance(exc, task_state.TaskConflict):
             raise
         err_msg = str(exc)[:260]

@@ -686,6 +686,22 @@ Supports `--toolset safe|core|full` (`safe`: 29 least-privilege page-control too
 - **Cookies, Sync, Extensions & Schedules**: `get_cookies`, `set_cookies`, `copy_cookies`, `sync_profile_state`, `list_extensions`, `set_profile_extensions`, `list_schedules`, `create_schedule`, `run_schedule`, `list_groups`, `create_group`, `list_tags`, `stats`
 - **Dynamic Plugin MCP Tools (`--toolset full`)**: `ai_accounts` (`ai_accounts_list`, `ai_accounts_refresh_quotas`, `ai_accounts_smart_switch`, `ai_accounts_cooldown`), `social` (`social_analytics_summary`, `social_list_warmup_plans`), `ai_web` (`ai_web_dashboard`, `ai_web_check_window`), `ecommerce` (`ecommerce_dashboard`, `ecommerce_preflight_store`), `scraper` (`scraper_dashboard`, `scraper_site_cli_directory`, `scraper_run_site_cli`).
 
+### Social Calendar post evidence
+
+The immediate calendar run response (`POST /api/v1/social-ops/calendar/{task_id}/run`,
+also available via `run_social_calendar_task`) can include a `publication` object.
+This reports browser observations independently of the existing task `status`.
+
+- `submission` reports `click_observed`, `no_click_observed`, or `unknown` if an
+  attempted submission returned no result.
+- `blocker` reports `login_required`, `verification_required`, `warning`,
+  `none_detected`, or `unknown`. A blocker can occur **after** a click.
+- `public_visibility` is `unverified`. Verify the public page separately.
+
+Non-post runs, skipped tasks and early failures may omit this object. Absence
+does not authorize a retry. Neither a draft save nor platform acceptance can
+be inferred from a task status. This field is not stored in calendar rows.
+
 ## Python SDK
 
 ```python

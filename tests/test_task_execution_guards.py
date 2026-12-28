@@ -52,15 +52,36 @@ def _schedule(env, label="first", **kwargs):
     return client.post(SCHEDULES, json={**payload, **kwargs}).raise_for_status().json()["data"]
 
 
-def _post(pid, title="test", minutes=1):
+def _post(pid, title="test", minutes=1, publish_mode="auto"):
     return social_ops.create_calendar_task({
-        "profile_id": pid, "title": title, "platform": "X", "jitter_minutes": 0, "swap_out_after": False,
+        "publish_mode": publish_mode, "profile_id": pid, "title": title, "platform": "X", "jitter_minutes": 0, "swap_out_after": False,
         "scheduled_at": (datetime.now().astimezone() - timedelta(minutes=minutes)).isoformat(),
     })
 
 
 def _published():
     return social_publishers.PublishResult(platform="X", studio_url="https://example.invalid", published=True)
+
+
+@pytest.mark.parametrize("flags, status, submission, blocker", [
+    ({"published": True}, "completed", "click_observed", "none_detected"),
+    ({"submitted": True, "captcha_blocked": True}, "failed", "click_observed", "verification_required"),
+    ({"submitted": True, "warning": "platform error"}, "pending_approval", "click_observed", "warning"),
+    ({"login_required": True}, "failed", "no_click_observed", "login_required"),
+    ({"body_filled": True, "publish_mode": "draft"}, "pending_approval", "no_click_observed", "none_detected"),
+])
+def test_post_run_separates_browser_evidence_from_task_status(env, monkeypatch, flags, status, submission, blocker):
+    client, pid = env
+    task = _post(pid, publish_mode=flags.get("publish_mode", "auto"))
+    pub = social_publishers.PublishResult(platform="X", studio_url="https://example.invalid", **flags)
+    monkeypatch.setattr(social_publishers, "publish_to_platform", Mock(return_value=pub))
+    result = client.post(f"{CALENDAR}/{task['id']}/run").raise_for_status().json()["data"]
+    assert result["status"] == status
+    assert result["publication"] == {
+        "submission": submission, "blocker": blocker, "public_visibility": "unverified",
+    }
+    assert calendar.dispatch_social_notification.call_args.kwargs["extra"]["publication"] == result["publication"]
+    social_publishers.publish_to_platform.assert_called_once()
 
 
 def test_manual_and_automatic_claims_and_stale_queue(env, monkeypatch):
@@ -160,6 +181,7 @@ def test_post_sent_but_result_not_saved_is_never_automatically_retried(env, monk
         path = f"{CALENDAR}/{task['id']}"
         result = client.post(path + "/run").raise_for_status().json()["data"]
         assert result["review_required"] and result["status"] == "pending_approval"
+        assert result["publication"]["submission"] == "click_observed"
         current = next(t for t in social_ops.list_calendar_tasks() if t["id"] == task["id"])
         assert current["attention_kind"] == "post_review"
         assert client.post(path + "/run").status_code == 409
@@ -250,7 +272,11 @@ def test_uncertain_submission_and_notification_failure_are_distinct(env, monkeyp
     _, pid = env
     uncertain = _post(pid)
     monkeypatch.setattr(social_publishers, "publish_to_platform", Mock(side_effect=TimeoutError()))
-    assert social_ops.execute_calendar_task(uncertain["id"])["review_required"]
+    result = social_ops.execute_calendar_task(uncertain["id"])
+    assert result["review_required"]
+    assert result["publication"] == {
+        "submission": "unknown", "blocker": "unknown", "public_visibility": "unverified",
+    }
     task = _post(pid)
     monkeypatch.setattr(social_publishers, "publish_to_platform", Mock(return_value=_published()))
     monkeypatch.setattr(calendar, "dispatch_social_notification", Mock(side_effect=OSError("notification failed")))

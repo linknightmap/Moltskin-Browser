@@ -2254,9 +2254,9 @@ def schedule_social_post(
 
     - Pass `media_paths=["/abs/path/to/video.mp4"]` (automatically staged into Moltskin's media vault) and/or `media_urls`.
     - `scheduled_at`: ISO local time `YYYY-MM-DDTHH:MM` (defaults to current time if omitted).
-    - `publish_mode`: `"auto"` (click publish automatically) or `"draft"` (upload media & type caption, save as draft for human review).
+    - `publish_mode`: `"auto"` (click publish automatically) or `"draft"` (prepare the editor for review without clicking publish or verifying a saved draft).
     - Set `run_now=True` to immediately launch the profile in a time-slice, open the platform's creator upload page,
-      inject the video/images into `<input type='file'>`, and human-type `content_body`.
+      inject the video/images into `<input type='file'>`, and human-type `content_body`. Inspect `execution.publication` when present. A click does not prove public visibility.
     """
     staged_urls: list[str] = list(media_urls or [])
     for fp in media_paths or []:
@@ -2310,7 +2310,7 @@ def fanout_social_post(
 
     - Pass `media_urls` (e.g. `staged_media.url` from `download_click(..., stage_to_media_vault=True)`) and/or `media_paths`.
     - `auto_match_platform=True` automatically adapts each task to each window's bound social platform (12 supported platforms).
-    - `publish_mode`: `"auto"` (publish automatically) or `"draft"` (stage media & caption as drafts for human sign-off).
+    - `publish_mode`: `"auto"` (publish automatically) or `"draft"` (prepare the editor for human review without verifying a saved draft).
     """
     staged_urls: list[str] = list(media_urls or [])
     for fp in media_paths or []:
@@ -2400,7 +2400,11 @@ def list_social_calendar(
 
 @mcp.tool()
 def run_social_calendar_task(task_id: str) -> dict[str, Any]:
-    """Immediately execute a scheduled Social Calendar task inside a managed time-slice (attaches media & types caption)."""
+    """Execute a Social Calendar task. For posts, inspect publication evidence when present.
+
+    A completed task or observed click does not prove public visibility. Reconcile
+    uncertain submissions with the platform before considering another attempt.
+    """
     return _request("POST", f"/social-ops/calendar/{task_id}/run", json={})
 
 

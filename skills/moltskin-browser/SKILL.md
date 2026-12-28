@@ -144,6 +144,7 @@ When running `moltskin-mcp --toolset full` with `ai_accounts` and `social` plugi
 3. **Auto-rotate on quota/rate-limit**: Call `ai_accounts_cooldown(account_id, minutes=30)` and then `ai_accounts_smart_switch(provider_id="muse", exclude_account_id=account_id, open_browser=True)`.
 4. **Download & stage in one step**: Call `download_click(selector="@N", profile_id=..., timeout=180, stage_to_media_vault=True)` — saves into managed `DATA_DIR/downloads` and immediately returns `staged_media.url` (`/api/v1/social-ops/media/med_...`) with zero `403` path friction.
 5. **Fan out to social matrix**: Call `fanout_social_post(title=..., profile_ids=[...], content_body=..., media_urls=[staged_media.url], stagger_minutes=15, publish_mode="draft")` (or `"auto"` for automatic publishing; also supports `schedule_social_post` / `batch_schedule_social_posts` with `publish_mode="draft"|"auto"`).
+6. **Check the outcome**: For immediate runs inspect `run_social_calendar_task`'s `publication` or `schedule_social_post(run_now=True)`'s `execution.publication`. A draft may still need saving. A completed task or click does not confirm public visibility. Check the platform before retrying an uncertain submission.
 
 ## Social Ops, Autofill/2FA, Warm-up & Multi-Window Sync
 
