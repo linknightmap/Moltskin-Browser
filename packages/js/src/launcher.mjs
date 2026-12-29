@@ -369,6 +369,8 @@ export async function launchBrowser(options = {}) {
       resolved.proxyServer,
     );
     const env = fp.browser_timezone ? { ...process.env, TZ: fp.browser_timezone } : process.env;
+    // A previous run's port file can satisfy the readiness check before Chromium rewrites it.
+    fs.rmSync(path.join(profileDir, "DevToolsActivePort"), { force: true });
     child = spawn(build.binary, args, {
       stdio: "ignore",
       env,
